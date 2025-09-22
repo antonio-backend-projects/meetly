@@ -1,6 +1,8 @@
 # File e directory sensibili
 .env
-credentials/
+credentials/client_secret.json
+credentials/google-service-account.json
+credentials/token.json
 
 # File di log
 logs/
