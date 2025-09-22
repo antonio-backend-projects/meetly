@@ -1,0 +1,205 @@
+# File e directory sensibili
+.env
+credentials/
+
+# File di log
+logs/
+*.log
+
+# File temporanei e cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.egg
+pip-log.txt
+pip-delete-this-directory.txt
+.tox
+build/
+dist/
+.installed.cfg
+*.egg-info/
+*.egg-info
+
+# Ambienti virtuali
+venv/
+env/
+ENV/
+.venv/
+.ENV/
+
+# IDE e editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Docker
+docker-compose.override.yml
+.dockerignore
+
+# File di sistema
+.DS_Store
+Thumbs.db
+
+# File temporanei del sistema
+tmp/
+temp/
+
+# File di backup
+*.bak
+*.backup
+
+# File generati automaticamente
+*.tmp
+*.temp
+
+# Node.js (se presente)
+node_modules/
+
+# File di configurazione locali
+.local/
+.config/
+
+# File di test
+.tests/
+test_*.py
+*_test.py
+
+# Coverage reports
+htmlcov/
+.coverage
+.coverage.*
+.coverage.*
+xml_report/
+jacoco/
+lcov-report/
+
+# Pytest cache
+.pytest_cache/
+
+# Mypy cache
+.mypy_cache/
+
+# Sphinx documentation
+docs/_build/
+
+# Rope project
+.ropeproject
+
+# Django stuff
+*.sqlite3
+*.sqlite
+db.sqlite3
+db.sqlite3-journal
+
+# Flask stuff
+instance/
+.webassets-cache
+
+# Scrapy stuff
+.scrapy
+
+# Sphinx documentation
+docs/_build/
+
+# PyBuilder
+target/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# IPython
+profile_default/
+ipython_config.py
+
+# pyenv
+.python-version
+
+# pipenv
+Pipfile.lock
+
+# PDM
+__pypackages__/
+
+# Celery stuff
+celerybeat-schedule
+celerybeat.pid
+
+# SageMath parsed files
+*.sage.py
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Spyder project settings
+.spyderproject
+.spyproject
+
+# Rope project settings
+.ropeproject
+
+# mkdocs documentation
+/site
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Pyre type checker
+.pyre/
+
+# Bandit security issues
+.bandit/
+.bandit.json
+
+# Ruff linting
+.ruff_cache/
+
+# Black formatting
+.black_cache/
+
+# Isort sorting
+.isort_cache/
+
+# Coverage
+.coverage*
+htmlcov/
+.xml_report/
+jacoco/
+lcov-report/
+
+# Pytest
+.pytest_cache/
+pytestdebug.log
+
+# PyCharm
+.idea/
+
+# VSCode
+.vscode/
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# Vim
+*.sw[op]
+*.un~
+*~

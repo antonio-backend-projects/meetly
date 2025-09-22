@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chatbot Assistente Virtuale</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <!-- Pulsante flottante per aprire la chat -->
+    <div id="chat-button" class="chat-button">
+        💬 Chatta con noi
+    </div>
+
+    <!-- Finestra modale della chat -->
+    <div id="chat-modal" class="chat-modal">
+        <div class="chat-header">
+            <span>Assistente Virtuale</span>
+            <span id="close-chat" class="close-button">&times;</span>
+        </div>
+        <div id="chat-messages" class="chat-messages">
+            <!-- I messaggi verranno aggiunti qui dinamicamente -->
+            <div class="message bot-message">
+                Ciao! Sono il tuo assistente virtuale. Come posso aiutarti oggi?
+            </div>
+        </div>
+        <div class="chat-input-container">
+            <input type="text" id="user-input" placeholder="Scrivi il tuo messaggio..." />
+            <button id="send-button">Invia</button>
+        </div>
+    </div>
+
+    <script src="/static/chat.js"></script>
+</body>
+</html>
