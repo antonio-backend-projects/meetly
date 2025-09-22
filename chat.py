@@ -12,7 +12,6 @@ from calendar_api import (
     check_availability,
     suggest_alternative_slots
 )
-from mailer import send_confirmation_email
 
 # Carica le variabili d'ambiente
 load_dotenv()
@@ -49,8 +48,9 @@ Chiedi e raccogli queste informazioni essenziali:
 PASSO 2: VERIFICA DISPONIBILITÀ IN TEMPO REALE
 Dopo aver raccolto tutte le informazioni:
 1. Verifica immediatamente se lo slot richiesto è disponibile
-2. Se non è disponibile, suggerisci alternative subito
-3. Se è disponibile, procedi al passo successivo
+2. Controlla che sia nei giorni/orari consentiti
+3. Se non è disponibile, suggerisci alternative subito
+4. Se è disponibile, procedi al passo successivo
 
 PASSO 3: CONFERMA DETTAGLI
 Riepiloga tutte le informazioni:
@@ -66,7 +66,7 @@ Solo dopo la conferma esplicita, procedi con la creazione.
 RICORDA:
 - Mantieni memoria della conversazione
 - Non chiedere informazioni già fornite
-- Verifica sempre la disponibilità PRIMA di confermare
+- Verifica SEMPRE la disponibilità PRIMA di confermare
 - Se uno slot non è disponibile, suggerisci alternative immediatamente
 - Sii cortese ma professionale
 - Usa un linguaggio chiaro e semplice
@@ -112,21 +112,64 @@ def update_conversation_context(user_id: str, updates: Dict):
     if len(conversation_state[user_id]["messages"]) > 10:
         conversation_state[user_id]["messages"] = conversation_state[user_id]["messages"][-10:]
 
-def format_date_for_availability(date_str: str) -> str:
-    """Formatta la data nel formato YYYY-MM-DD per la verifica della disponibilità"""
-    try:
-        # Prova diversi formati comuni
-        formats = ["%d-%m-%Y", "%d/%m/%Y", "%Y-%m-%d", "%d-%m-%y"]
-        for fmt in formats:
-            try:
-                dt = datetime.strptime(date_str, fmt)
-                return dt.strftime("%Y-%m-%d")
-            except ValueError:
-                continue
-        # Se nessun formato funziona, restituisci la stringa originale
-        return date_str
-    except Exception:
-        return date_str
+def extract_info_from_message(message: str) -> Dict:
+    """Estrae informazioni dal messaggio dell'utente"""
+    info = {}
+    
+    # Estrai email
+    import re
+    email_pattern = r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b'
+    emails = re.findall(email_pattern, message)
+    if emails:
+        info["email"] = emails[0]
+    
+    # Estrai nome (semplice euristica)
+    if "mi chiamo" in message.lower():
+        parts = message.lower().split("mi chiamo")
+        if len(parts) > 1:
+            name_parts = parts[1].strip().split()[:3]
+            filtered_parts = [part for part in name_parts if part not in ["mi", "chiamo", "sono"]]
+            if filtered_parts:
+                info["name"] = " ".join(filtered_parts).title()
+    
+    # Estrai data (formati comuni)
+    date_patterns = [
+        r'(\d{1,2})[/](\d{1,2})[/](\d{4})',  # 28/09/2025
+        r'(\d{1,2})-(\d{1,2})-(\d{4})',     # 28-09-2025
+        r'(\d{4})-(\d{1,2})-(\d{1,2})'      # 2025-09-28
+    ]
+    
+    for pattern in date_patterns:
+        matches = re.findall(pattern, message)
+        if matches:
+            if len(matches[0]) == 3:
+                if "-" in message or "/" in message:
+                    day, month, year = matches[0]
+                    info["date"] = f"{year}-{month.zfill(2)}-{day.zfill(2)}"
+                else:
+                    year, month, day = matches[0]
+                    info["date"] = f"{year}-{month.zfill(2)}-{day.zfill(2)}"
+            break
+    
+    # Estrai orario
+    time_patterns = [
+        r'alle\s*(\d{1,2})',      # "alle 22"
+        r'(\d{1,2}):(\d{2})',     # "22:00"
+        r'(\d{1,2}).(\d{2})'      # "22.00"
+    ]
+    
+    for pattern in time_patterns:
+        matches = re.findall(pattern, message)
+        if matches:
+            if isinstance(matches[0], tuple) and len(matches[0]) == 2:
+                hour, minute = matches[0]
+                info["time"] = f"{hour.zfill(2)}:{minute}"
+            elif isinstance(matches[0], str):
+                hour = matches[0]
+                info["time"] = f"{hour.zfill(2)}:00"
+            break
+    
+    return info
 
 @router.post("/", response_model=ChatResponse)
 async def chat(chat_message: ChatMessage):
@@ -143,90 +186,45 @@ async def chat(chat_message: ChatMessage):
         
         # Recupera il contesto della conversazione
         context = get_conversation_context(user_id)
+        
+        # Aggiungi il messaggio alla cronologia
         context["messages"].append({"role": "user", "content": user_message})
         
-        # Aggiorna il contesto con le informazioni estratte dal messaggio
-        # Questa è una semplificazione - in realtà dovresti usare NLP più avanzato
-        lower_message = user_message.lower()
+        # Estrai informazioni dal messaggio
+        extracted_info = extract_info_from_message(user_message)
         
-        # Estrai email se presente
-        import re
-        email_pattern = r'\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Z|a-z]{2,}\\b'
-        emails = re.findall(email_pattern, user_message)
-        if emails and not context["email"]:
-            context["email"] = emails[0]
-        
-        # Estrai nome se presente (semplice euristica)
-        if "mi chiamo" in lower_message and not context["name"]:
-            # Cerca parole dopo "mi chiamo"
-            parts = lower_message.split("mi chiamo")
-            if len(parts) > 1:
-                # Prende le prime 2-3 parole dopo "mi chiamo"
-                name_parts = parts[1].strip().split()[:3]
-                # Filtra parole comuni che non fanno parte del nome
-                filtered_parts = [part for part in name_parts if part not in ["mi", "chiamo", "sono"]]
-                if filtered_parts:
-                    context["name"] = " ".join(filtered_parts).title()
-        
-        # Estrai data e ora se presenti
-        # Questa è una semplificazione - in produzione useresti NLP avanzato
-        import re
-        # Cerca pattern come "25-09-2025" o "25/09/2025" o "25 settembre 2025"
-        date_patterns = [
-            r'\\b(\\d{1,2})[\\/\\-](\\d{1,2})[\\/\\-](\\d{4})\\b',  # 25/09/2025 o 25-09-2025
-        ]
-        
-        for pattern in date_patterns:
-            matches = re.findall(pattern, user_message)
-            if matches and not context["date"]:
-                day, month, year = matches[0]
-                context["date"] = f"{year}-{month.zfill(2)}-{day.zfill(2)}"
-                break
-        
-        # Cerca orario (es. "alle 10" o "10:00")
-        time_patterns = [
-            r'\\balle\\s*(\\d{1,2})\\b',  # "alle 10"
-            r'\\b(\\d{1,2}):(\\d{2})\\b',  # "10:30"
-        ]
-        
-        for pattern in time_patterns:
-            matches = re.findall(pattern, user_message)
-            if matches and not context["time"]:
-                if isinstance(matches[0], tuple):
-                    if len(matches[0]) == 2:
-                        hour, minute = matches[0]
-                        context["time"] = f"{hour.zfill(2)}:{minute}"
-                    else:
-                        hour = matches[0][0]
-                        context["time"] = f"{hour.zfill(2)}:00"
-                else:
-                    hour = matches[0]
-                    context["time"] = f"{hour.zfill(2)}:00"
-                break
-        
-        # Aggiorna il contesto
-        update_conversation_context(user_id, context)
+        # Aggiorna il contesto con le informazioni estratte
+        if "name" in extracted_info:
+            context["name"] = extracted_info["name"]
+        if "email" in extracted_info:
+            context["email"] = extracted_info["email"]
+        if "date" in extracted_info:
+            context["date"] = extracted_info["date"]
+        if "time" in extracted_info:
+            context["time"] = extracted_info["time"]
         
         # Verifica se abbiamo tutte le informazioni necessarie
         has_all_info = context["name"] and context["email"] and context["date"] and context["time"]
         
+        # Se abbiamo tutte le informazioni e non siamo già nel processo di verifica
         if has_all_info and context["step"] not in ["checking_availability", "suggesting_alternatives", "confirming"]:
-            # Verifica la disponibilità in tempo reale
+            # Passa alla fase di verifica della disponibilità
             context["step"] = "checking_availability"
             update_conversation_context(user_id, context)
             
-            # Formatta la data per la verifica
-            formatted_date = format_date_for_availability(context["date"])
-            
             # Verifica la disponibilità
-            availability_result = check_availability(formatted_date, context["time"])
+            logging.info(f"Verifica disponibilità per {context['name']} il {context['date']} alle {context['time']}")
             
-            if availability_result["available"]:
-                # Slot disponibile, chiedi conferma
-                context["step"] = "confirming"
-                update_conversation_context(user_id, context)
+            try:
+                availability_result = check_availability(context['date'], context['time'])
+                logging.info(f"Risultato verifica disponibilità: {availability_result}")
                 
-                response_text = f"""Ho verificato la disponibilità e lo slot del {context['date']} alle {context['time']} è libero!
+                if availability_result.get("available", False):
+                    # Slot disponibile, chiedi conferma
+                    context["step"] = "confirming"
+                    update_conversation_context(user_id, context)
+                    
+                    response_text = f"""Ho verificato la disponibilità e lo slot del {context['date']} alle {context['time']} è libero!
 
 Ecco un riepilogo delle informazioni:
 - Nome: {context['name']}
@@ -235,40 +233,68 @@ Ecco un riepilogo delle informazioni:
 - Ora: {context['time']}
 
 Confermi questi dettagli per la prenotazione? Rispondi con "sì" per confermare o "no" per modificare."""
-                
-                context["messages"].append({"role": "assistant", "content": response_text})
-                update_conversation_context(user_id, context)
-                
-                return ChatResponse(
-                    response=response_text,
-                    appointment_details=None
-                )
-            else:
-                # Slot non disponibile, suggerisci alternative
-                context["step"] = "suggesting_alternatives"
-                update_conversation_context(user_id, context)
-                
-                # Suggerisci slot alternativi
-                alternative_slots = suggest_alternative_slots(formatted_date, user_id, 3)
-                
-                if alternative_slots and alternative_slots.get("slots"):
-                    slot_list = alternative_slots["slots"]
-                    response_text = f"""Purtroppo lo slot del {context['date']} alle {context['time']} non è disponibile.
+                    
+                    context["messages"].append({"role": "assistant", "content": response_text})
+                    update_conversation_context(user_id, context)
+                    
+                    return ChatResponse(
+                        response=response_text,
+                        appointment_details=None
+                    )
+                else:
+                    # Slot non disponibile, suggerisci alternative
+                    context["step"] = "suggesting_alternatives"
+                    update_conversation_context(user_id, context)
+                    
+                    # Suggerisci slot alternativi
+                    try:
+                        alternative_slots = suggest_alternative_slots(context['date'], user_id, 3)
+                        logging.info(f"Slot alternativi suggeriti: {alternative_slots}")
+                        
+                        if alternative_slots and alternative_slots.get("slots"):
+                            slot_list = alternative_slots["slots"]
+                            response_text = f"""Purtroppo lo slot del {context['date']} alle {context['time']} non è disponibile.
 
 Ecco alcuni orari alternativi che puoi prenotare:
 
 """
-                    for i, slot in enumerate(slot_list[:3], 1):
-                        slot_time = datetime.fromisoformat(slot.start_time.replace('Z', '+00:00')).replace(tzinfo=None)
-                        formatted_date = slot_time.strftime("%d/%m/%Y")
-                        formatted_time = slot_time.strftime("%H:%M")
-                        response_text += f"{i}. {formatted_date} alle {formatted_time}\n"
-                    
-                    response_text += "\nVuoi prenotare uno di questi orari? Rispondi con il numero dell'orario desiderato o 'no' per scegliere un'altra data."
-                else:
-                    response_text = f"""Purtroppo lo slot del {context['date']} alle {context['time']} non è disponibile e non ho trovato alternative nei prossimi giorni.
+                            for i, slot in enumerate(slot_list[:3], 1):
+                                slot_time = datetime.fromisoformat(slot.start_time.replace('Z', '+00:00')).replace(tzinfo=None)
+                                formatted_date = slot_time.strftime("%d/%m/%Y")
+                                formatted_time = slot_time.strftime("%H:%M")
+                                response_text += f"{i}. {formatted_date} alle {formatted_time}"
+                            
+                            response_text += """
+Vuoi prenotare uno di questi orari? Rispondi con il numero dell'orario desiderato o 'no' per scegliere un'altra data."""
+                        else:
+                            response_text = f"""Purtroppo lo slot del {context['date']} alle {context['time']} non è disponibile e non ho trovato alternative nei prossimi giorni.
 
 Vuoi provare con un'altra data?"""
+                        
+                        context["messages"].append({"role": "assistant", "content": response_text})
+                        update_conversation_context(user_id, context)
+                        
+                        return ChatResponse(
+                            response=response_text,
+                            appointment_details=None
+                        )
+                    except Exception as suggest_error:
+                        logging.error(f"Errore nel suggerire slot alternativi: {str(suggest_error)}")
+                        response_text = f"""Purtroppo lo slot del {context['date']} alle {context['time']} non è disponibile.
+
+Vuoi provare con un'altra data?"""
+                        
+                        context["messages"].append({"role": "assistant", "content": response_text})
+                        update_conversation_context(user_id, context)
+                        
+                        return ChatResponse(
+                            response=response_text,
+                            appointment_details=None
+                        )
+                        
+            except Exception as check_error:
+                logging.error(f"Errore nella verifica della disponibilità: {str(check_error)}")
+                response_text = "Si è verificato un errore durante la verifica della disponibilità. Riprova più tardi."
                 
                 context["messages"].append({"role": "assistant", "content": response_text})
                 update_conversation_context(user_id, context)
@@ -279,18 +305,22 @@ Vuoi provare con un'altra data?"""
                 )
         
         # Se l'utente ha confermato, crea l'appuntamento
-        if context["step"] == "confirming" and lower_message in ["sì", "si", "yes", "confermo", "ok"]:
-            # Crea l'appuntamento
+        if context["step"] == "confirming" and user_message.lower() in ["sì", "si", "yes", "confermo", "ok"]:
             try:
+                # Crea l'appuntamento nel Google Calendar
+                logging.info(f"Creazione appuntamento per {context['name']}")
                 event_result = create_appointment(
                     context["name"],
                     context["email"],
                     context["date"],
                     context["time"]
                 )
+                logging.info(f"Appuntamento creato con successo. Event ID: {event_result.get('event_id')}")
                 
-                # Invia email di conferma
+                # Invia l'email di conferma
+                logging.info(f"Invio email di conferma a {context['email']}")
                 try:
+                    from mailer import send_confirmation_email
                     send_confirmation_email(
                         context["name"],
                         context["email"],
@@ -298,8 +328,11 @@ Vuoi provare con un'altra data?"""
                         context["time"],
                         event_result["meeting_link"]
                     )
+                    logging.info("Email inviata con successo")
                 except Exception as email_error:
                     logging.error(f"Errore nell'invio dell'email: {str(email_error)}")
+                    # Non interrompiamo l'intero processo per un errore nell'email
+                    # L'appuntamento è stato comunque creato con successo
                 
                 # Resetta il contesto per una nuova conversazione
                 if user_id in conversation_state:
@@ -330,23 +363,6 @@ Ti è stata inviata un'email di conferma con tutti i dettagli."""
                     appointment_details=None
                 )
         
-        # Se siamo alla fase di suggerimento e l'utente ha scelto uno slot
-        if context["step"] == "suggesting_alternatives":
-            if lower_message.isdigit():
-                slot_index = int(lower_message) - 1
-                alternative_slots = suggest_alternative_slots(context["date"], user_id, 3)
-                if alternative_slots and alternative_slots.get("slots") and slot_index < len(alternative_slots["slots"]):
-                    # Aggiorna data e ora con lo slot selezionato
-                    selected_slot = alternative_slots["slots"][slot_index]
-                    slot_time = datetime.fromisoformat(selected_slot.start_time.replace('Z', '+00:00')).replace(tzinfo=None)
-                    context["date"] = slot_time.strftime("%Y-%m-%d")
-                    context["time"] = slot_time.strftime("%H:%M")
-                    context["step"] = "checking_availability"
-                    update_conversation_context(user_id, context)
-                    
-                    # Ricontrolla la disponibilità con il nuovo slot
-                    return await chat(ChatMessage(user_id=user_id, message=f"conferma {context['date']} alle {context['time']}"))
-        
         # Altrimenti, usa OpenAI per la risposta normale
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
@@ -355,9 +371,6 @@ Ti è stata inviata un'email di conferma con tutti i dettagli."""
         # Aggiungi i messaggi recenti della conversazione
         for msg in context["messages"][-5:]:  # Ultimi 5 messaggi per evitare token limit
             messages.append(msg)
-        
-        # Aggiungi il messaggio corrente
-        messages.append({"role": "user", "content": user_message})
         
         # Chiama l'API di OpenAI
         response = openai_client.chat.completions.create(
@@ -412,17 +425,14 @@ async def confirm_appointment(appointment: AppointmentRequest):
         # Verifica la disponibilità prima di creare l'appuntamento
         logging.info(f"Verifica disponibilità per {appointment.name} il {appointment.date} alle {appointment.time}")
         
-        # Formatta la data per la verifica
-        formatted_date = format_date_for_availability(appointment.date)
-        
         # Verifica la disponibilità
-        availability_result = check_availability(formatted_date, appointment.time)
+        availability_result = check_availability(appointment.date, appointment.time)
         
-        if not availability_result["available"]:
+        if not availability_result.get("available", False):
             # Slot non disponibile
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Lo slot richiesto non è disponibile: {availability_result['message']}"
+                detail=f"Lo slot richiesto non è disponibile: {availability_result.get('message', 'Orario non disponibile')}"
             )
         
         # Crea l'appuntamento nel Google Calendar
@@ -430,7 +440,7 @@ async def confirm_appointment(appointment: AppointmentRequest):
         event_result = create_appointment(
             appointment.name,
             appointment.email,
-            formatted_date,
+            appointment.date,
             appointment.time
         )
         logging.info(f"Appuntamento creato con successo. Event ID: {event_result.get('event_id')}")
@@ -438,10 +448,11 @@ async def confirm_appointment(appointment: AppointmentRequest):
         # Invia l'email di conferma
         logging.info(f"Invio email di conferma a {appointment.email}")
         try:
+            from mailer import send_confirmation_email
             send_confirmation_email(
                 appointment.name,
                 appointment.email,
-                formatted_date,
+                appointment.date,
                 appointment.time,
                 event_result["meeting_link"]
             )
@@ -453,7 +464,7 @@ async def confirm_appointment(appointment: AppointmentRequest):
         
         # Registra l'appuntamento nel log
         logging.info(f"Appuntamento confermato per {appointment.name} "
-                    f"il {formatted_date} alle {appointment.time}. "
+                    f"il {appointment.date} alle {appointment.time}. "
                     f"Link meeting: {event_result['meeting_link']}")
         
         return {

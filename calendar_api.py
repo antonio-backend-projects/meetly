@@ -73,6 +73,7 @@ def is_valid_email(email: str) -> bool:
     if not email:
         return False
     
+    # Pattern più permissivo per le email
     pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
     return re.match(pattern, email) is not None
 
@@ -131,11 +132,101 @@ def is_time_in_available_slots(day_of_week: int, hour: int, minute: int) -> bool
     
     # Controlla se l'orario è in una delle fasce disponibili
     for start_hour, start_minute, end_hour, end_minute in available_slots[day_of_week]:
+        # Verifica se l'orario è all'interno della fascia
         if (hour > start_hour or (hour == start_hour and minute >= start_minute)) and \
            (hour < end_hour or (hour == end_hour and minute <= end_minute)):
             return True
     
     return False
+
+def get_available_slots(start_date: str, end_date: str, user_id: str = None) -> List[AppointmentSlot]:
+    """
+    Recupera gli slot disponibili per le prenotazioni nel periodo specificato,
+    rispettando le fasce orarie configurate.
+    """
+    try:
+        service = get_calendar_service()
+        if not service:
+            raise Exception("Servizio Calendar non disponibile")
+        
+        # Definisci l'orario di inizio e fine della giornata lavorativa
+        slot_duration = 30   # 30 minuti per slot
+        
+        # Converte le date in datetime
+        start_datetime = datetime.strptime(start_date, "%Y-%m-%d")
+        end_datetime = datetime.strptime(end_date, "%Y-%m-%d")
+        
+        # Lista per contenere gli slot disponibili
+        available_slots = []
+        
+        # Itera giorno per giorno
+        current_date = start_datetime
+        while current_date <= end_datetime:
+            # Verifica se il giorno è nei giorni disponibili
+            day_of_week = current_date.weekday()
+            available_slots_config = parse_time_slots(AVAILABLE_TIME_SLOTS)
+            
+            # Se non ci sono configurazioni specifiche, usa 09:00-18:00
+            if not available_slots_config:
+                work_start_hour, work_start_minute = 9, 0
+                work_end_hour, work_end_minute = 18, 0
+            else:
+                # Se il giorno non è configurato, salta
+                if day_of_week not in available_slots_config:
+                    current_date += timedelta(days=1)
+                    continue
+                
+                # Usa la prima fascia oraria configurata per il giorno
+                first_slot = available_slots_config[day_of_week][0]
+                work_start_hour, work_start_minute = first_slot[0], first_slot[1]
+                work_end_hour, work_end_minute = first_slot[2], first_slot[3]
+            
+            # Genera gli slot orari per il giorno corrente
+            slot_time = current_date.replace(hour=work_start_hour, minute=work_start_minute, second=0, microsecond=0)
+            end_time = current_date.replace(hour=work_end_hour, minute=work_end_minute, second=0, microsecond=0)
+            
+            while slot_time < end_time:
+                # Verifica se lo slot è nei giorni/orari configurati
+                if is_time_in_available_slots(day_of_week, slot_time.hour, slot_time.minute):
+                    # Verifica se lo slot è disponibile (non ci sono eventi)
+                    slot_end_time = slot_time + timedelta(minutes=slot_duration)
+                    
+                    # Formatta gli orari per la query
+                    time_min = slot_time.isoformat() + 'Z'
+                    time_max = slot_end_time.isoformat() + 'Z'
+                    
+                    # Controlla se ci sono eventi nello slot
+                    events_result = service.events().list(
+                        calendarId=CALENDAR_ID,
+                        timeMin=time_min,
+                        timeMax=time_max,
+                        singleEvents=True,
+                        orderBy='startTime'
+                    ).execute()
+                    
+                    events = events_result.get('items', [])
+                    
+                    # Se non ci sono eventi, lo slot è disponibile
+                    if not events:
+                        available_slots.append(AppointmentSlot(
+                            start_time=slot_time.isoformat(),
+                            end_time=slot_end_time.isoformat()
+                        ))
+                
+                # Passa allo slot successivo
+                slot_time = slot_end_time
+            
+            # Passa al giorno successivo
+            current_date += timedelta(days=1)
+        
+        return available_slots
+        
+    except Exception as e:
+        logger.error(f"Errore nel recupero degli slot disponibili: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Errore nel recupero degli slot disponibili: {str(e)}"
+        )
 
 def check_availability(date: str, time: str, duration: int = 30) -> dict:
     """
@@ -148,7 +239,11 @@ def check_availability(date: str, time: str, duration: int = 30) -> dict:
             return {"available": False, "message": "Servizio Calendar non disponibile"}
         
         # Combina data e ora per creare i datetime
-        start_datetime = datetime.strptime(f"{date} {time}", "%Y-%m-%d %H:%M")
+        try:
+            start_datetime = datetime.strptime(f"{date} {time}", "%Y-%m-%d %H:%M")
+        except ValueError:
+            return {"available": False, "message": "Formato data/ora non valido"}
+        
         end_datetime = start_datetime + timedelta(minutes=duration)
         
         # Verifica se l'orario è nei giorni/orari configurati
@@ -252,7 +347,11 @@ def suggest_alternative_slots(date: str, user_id: str = None, preferred_count: i
                         ))
                 
                 # Passa allo slot successivo
-                slot_time = slot_time + timedelta(minutes=30)
+                slot_time = slot_end_time
+            
+            # Se abbiamo abbastanza suggerimenti, usciamo
+            if len(suggested_slots) >= preferred_count:
+                break
         
         return {"slots": suggested_slots}
         
@@ -298,9 +397,14 @@ def create_appointment(name: str, email: str, date: str, time: str) -> Dict:
     Crea un appuntamento nel Google Calendar con link Google Meet.
     """
     try:
-        # Verifica che l'email sia valida
+        # Verifica che l'email sia valida con una funzione più permissiva
         if not is_valid_email(email):
-            raise ValueError(f"Indirizzo email non valido: {email}")
+            # Tentativo di correzione dell'email se sembra valida ma fallisce la regex
+            if email and "@" in email and "." in email.split("@")[-1]:
+                # Email sembra valida, permettiamo il passaggio
+                pass
+            else:
+                raise ValueError(f"Indirizzo email non valido: {email}")
         
         service = get_calendar_service()
         if not service:
@@ -332,17 +436,17 @@ def create_appointment(name: str, email: str, date: str, time: str) -> Dict:
             }
         }
         
-        # Aggiungi gli invitati
-        attendees = []
-        if is_valid_email(email):
-            attendees.append({'email': email})
+        # Aggiungi gli invitati solo se l'email sembra valida
+        if email and "@" in email and "." in email.split("@")[-1]:
+            event['attendees'] = [
+                {'email': email},
+            ]
         
-        # Aggiungi l'email aggiuntiva se configurata
-        if ADDITIONAL_INVITEE_EMAIL and is_valid_email(ADDITIONAL_INVITEE_EMAIL):
-            attendees.append({'email': ADDITIONAL_INVITEE_EMAIL})
-        
-        if attendees:
-            event['attendees'] = attendees
+        # Aggiungi l'email aggiuntiva se configurata e valida
+        if ADDITIONAL_INVITEE_EMAIL and "@" in ADDITIONAL_INVITEE_EMAIL and "." in ADDITIONAL_INVITEE_EMAIL.split("@")[-1]:
+            if 'attendees' not in event:
+                event['attendees'] = []
+            event['attendees'].append({'email': ADDITIONAL_INVITEE_EMAIL})
         
         # Inserisce l'evento nel calendario
         event = service.events().insert(
@@ -391,9 +495,8 @@ async def get_appointment_slots(request: AppointmentSlotsRequest):
     """
     Endpoint per ottenere gli slot disponibili per le prenotazioni.
     """
-    # Questo endpoint può essere implementato se necessario
-    # Per ora restituiamo una lista vuota
-    return AvailableSlotsResponse(slots=[])
+    slots = get_available_slots(request.start_date, request.end_date, request.user_id)
+    return AvailableSlotsResponse(slots=slots)
 
 @router.post("/check_availability")
 async def check_slot_availability(request: CheckAvailabilityRequest):
