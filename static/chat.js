@@ -1,143 +1,166 @@
-// Configurazione dell'API
+// Config
 const API_BASE_URL = '/api';
-const CHATBOT_API_TOKEN = 'token_segreto_per_autenticazione'; // Da sostituire con il token reale
 
-// Elementi DOM
-const chatButton = document.getElementById('chat-button');
-const chatModal = document.getElementById('chat-modal');
-const closeChat = document.getElementById('close-chat');
+// DOM
+const chatButton   = document.getElementById('chat-button');
+const chatModal    = document.getElementById('chat-modal');
+const closeChat    = document.getElementById('close-chat');
 const chatMessages = document.getElementById('chat-messages');
-const userInput = document.getElementById('user-input');
-const sendButton = document.getElementById('send-button');
+const userInput    = document.getElementById('user-input');
+const sendButton   = document.getElementById('send-button');
 
-// Genera un ID utente casuale (in un'applicazione reale, questo dovrebbe essere gestito dal server)
+// user id pseudo-random (in prod gestiscilo server-side)
 const userId = 'user_' + Math.random().toString(36).substr(2, 9);
 
-// Apri la chat quando si clicca sul pulsante
+// stato invio + riferimento indicatore
+let isSending = false;
+let typingEl = null;
+
+// Open
 chatButton.addEventListener('click', () => {
-    chatModal.classList.add('open');
-    userInput.focus();
-    
-    // Aggiungi il messaggio di benvenuto se è la prima volta
-    if (chatMessages.children.length === 0) {
-        addMessageToChat("Ciao! Sono il tuo assistente virtuale. Come posso aiutarti oggi?", 'bot');
-    }
+  chatModal.classList.add('open');
+  userInput.focus();
+  if (chatMessages.children.length === 0) {
+    addMessageToChat("Ciao! Posso aiutarti a prenotare un appuntamento o rispondere alle tue domande. 😊", 'bot');
+  }
 });
 
-// Chiudi la chat quando si clicca sulla X
+// Close
 closeChat.addEventListener('click', () => {
-    chatModal.classList.remove('open');
+  chatModal.classList.remove('open');
 });
 
-// Invia il messaggio quando si preme il pulsante Invia
+// Send events
 sendButton.addEventListener('click', sendMessage);
-
-// Invia il messaggio quando si preme Enter
 userInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') {
-        sendMessage();
-    }
+  if (e.key === 'Enter') sendMessage();
 });
 
-// Funzione per inviare il messaggio
 function sendMessage() {
-    const message = userInput.value.trim();
-    if (message) {
-        // Aggiungi il messaggio dell'utente alla chat
-        addMessageToChat(message, 'user');
-        
-        // Cancella l'input
-        userInput.value = '';
-        
-        // Invia il messaggio all'API
-        fetch(`${API_BASE_URL}/chat/`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${CHATBOT_API_TOKEN}`
-            },
-            body: JSON.stringify({
-                message: message,
-                user_id: userId
-            })
-        })
-        .then(response => response.json())
-        .then(data => {
-            // Aggiungi la risposta del bot alla chat
-            addMessageToChat(data.response, 'bot');
-            
-            // Se ci sono dettagli per l'appuntamento, mostra l'opzione per confermarlo
-            if (data.appointment_details) {
-                showAppointmentConfirmation(data.appointment_details);
-            }
-        })
-        .catch(error => {
-            console.error('Errore:', error);
-            addMessageToChat('Si è verificato un errore. Riprova più tardi.', 'bot');
-        });
+  const message = userInput.value.trim();
+  if (!message || isSending) return;
+
+  addMessageToChat(message, 'user');
+  userInput.value = '';
+
+  // UI: blocca invio + mostra indicator
+  isSending = true;
+  sendButton.disabled = true;
+  showTypingIndicator();
+
+  fetch(`${API_BASE_URL}/chat/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, // niente bearer nel frontend
+    body: JSON.stringify({ message, user_id: userId })
+  })
+  .then(async (r) => {
+    // prova a leggere JSON sempre; se fallisce lancia
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data?.detail || 'Errore server');
+    return data;
+  })
+  .then(data => {
+    hideTypingIndicator();
+    addMessageToChat(data.response || '✓', 'bot');
+    if (data.appointment_details) {
+      showAppointmentConfirmation(data.appointment_details);
     }
+  })
+  .catch(err => {
+    console.error(err);
+    hideTypingIndicator();
+    addMessageToChat('Si è verificato un errore. Riprova più tardi.', 'bot');
+  })
+  .finally(() => {
+    isSending = false;
+    sendButton.disabled = false;
+    userInput.focus();
+  });
 }
 
-// Funzione per aggiungere un messaggio alla chat
 function addMessageToChat(text, sender) {
-    const messageDiv = document.createElement('div');
-    messageDiv.classList.add('message');
-    messageDiv.classList.add(sender + '-message');
-    messageDiv.textContent = text;
-    chatMessages.appendChild(messageDiv);
-    
-    // Scorri verso il basso per vedere il nuovo messaggio
-    chatMessages.scrollTop = chatMessages.scrollHeight;
+  const messageDiv = document.createElement('div');
+  messageDiv.classList.add('message', `${sender}-message`);
+  // preserva le nuove linee senza iniettare HTML
+  messageDiv.textContent = text || '';
+  chatMessages.appendChild(messageDiv);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
-// Funzione per mostrare l'opzione di conferma appuntamento
 function showAppointmentConfirmation(details) {
-    const confirmationText = `Confermi l'appuntamento per ${details.name} il ${details.date} alle ${details.time}?`;
-    addMessageToChat(confirmationText, 'bot');
-    
-    // Crea un link cliccabile per confermare
-    const confirmLink = document.createElement('span');
-    confirmLink.classList.add('appointment-link');
-    confirmLink.textContent = 'Conferma appuntamento';
-    confirmLink.addEventListener('click', () => {
-        confirmAppointment(details);
-    });
-    
-    const messageDiv = document.createElement('div');
-    messageDiv.classList.add('message', 'bot-message');
-    messageDiv.appendChild(confirmLink);
-    chatMessages.appendChild(messageDiv);
-    
-    // Scorri verso il basso
-    chatMessages.scrollTop = chatMessages.scrollHeight;
+  const confirmationText = `Confermi l'appuntamento per ${details.name} il ${details.date} alle ${details.time}?`;
+  addMessageToChat(confirmationText, 'bot');
+
+  const confirmLink = document.createElement('span');
+  confirmLink.classList.add('appointment-link');
+  confirmLink.textContent = 'Conferma appuntamento';
+  confirmLink.addEventListener('click', () => confirmAppointment(details));
+
+  const messageDiv = document.createElement('div');
+  messageDiv.classList.add('message', 'bot-message');
+  messageDiv.appendChild(confirmLink);
+  chatMessages.appendChild(messageDiv);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
-// Funzione per confermare l'appuntamento
 function confirmAppointment(details) {
-    fetch(`${API_BASE_URL}/chat/confirm_appointment`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${CHATBOT_API_TOKEN}`
-        },
-        body: JSON.stringify({
-            user_id: userId,
-            name: details.name,
-            email: details.email,
-            date: details.date,
-            time: details.time
-        })
+  if (isSending) return;
+  isSending = true;
+  sendButton.disabled = true;
+  showTypingIndicator();
+
+  fetch(`${API_BASE_URL}/chat/confirm_appointment`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      user_id: userId,
+      name: details.name,
+      email: details.email,
+      date: details.date,
+      time: details.time
     })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            addMessageToChat(`Appuntamento confermato! Il link per la videochiamata è: ${data.meeting_link}`, 'bot');
-        } else {
-            addMessageToChat('Si è verificato un errore nella conferma dell\'appuntamento.', 'bot');
-        }
-    })
-    .catch(error => {
-        console.error('Errore:', error);
-        addMessageToChat('Si è verificato un errore. Riprova più tardi.', 'bot');
-    });
+  })
+  .then(async (r) => {
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data?.detail || 'Errore conferma');
+    return data;
+  })
+  .then(data => {
+    hideTypingIndicator();
+    if (data.success) {
+      addMessageToChat(`Appuntamento confermato! Link: ${data.meeting_link}`, 'bot');
+    } else {
+      addMessageToChat("Errore nella conferma dell'appuntamento.", 'bot');
+    }
+  })
+  .catch(err => {
+    console.error(err);
+    hideTypingIndicator();
+    addMessageToChat('Si è verificato un errore. Riprova più tardi.', 'bot');
+  })
+  .finally(() => {
+    isSending = false;
+    sendButton.disabled = false;
+    userInput.focus();
+  });
+}
+
+/* ---------- Typing indicator ---------- */
+function showTypingIndicator() {
+  if (typingEl) return; // evita duplicati
+  typingEl = document.createElement('div');
+  typingEl.className = 'typing-indicator';
+  typingEl.innerHTML = `
+    <span class="dot"></span>
+    <span class="dot"></span>
+    <span class="dot"></span>
+  `;
+  chatMessages.appendChild(typingEl);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function hideTypingIndicator() {
+  if (!typingEl) return;
+  typingEl.remove();
+  typingEl = null;
 }

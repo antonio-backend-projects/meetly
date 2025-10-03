@@ -1,0 +1,73 @@
+{% extends "base_admin.html" %}
+{% block title %}KB - Elenco{% endblock %}
+{% block content %}
+
+<h2>Articoli Knowledge Base</h2>
+
+<form method="get" action="/admin/kb/" class="toolbar">
+  <input type="text" name="q" placeholder="Cerca titolo o contenuto..." value="{{ q }}">
+  <button type="submit">Cerca</button>
+  <a class="btn" href="/admin/kb/new">+ Nuovo articolo</a>
+  <button class="btn" type="button" onclick="reindexAll()">Reindicizza tutto</button>
+</form>
+
+{% if rows|length == 0 %}
+  <p>Nessun articolo trovato.</p>
+{% else %}
+  <table class="table">
+    <thead>
+      <tr>
+        <th style="width:60px">ID</th>
+        <th>Titolo</th>
+        <th>Estratto</th>
+        <th style="width:160px">Aggiornato</th>
+        <th style="width:240px">Azioni</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.id }}</td>
+        <td>{{ r.title }}</td>
+        <td><div class="excerpt">{{ r.content }}</div></td>
+        <td>{{ r.updated_at }}</td>
+        <td>
+          <a class="btn" href="/admin/kb/{{ r.id }}/edit">Modifica</a>
+          <form method="post" action="/admin/kb/{{ r.id }}/delete" style="display:inline" onsubmit="return confirm('Eliminare questo articolo?');">
+            <button class="btn danger" type="submit">Elimina</button>
+          </form>
+          <button class="btn" type="button" onclick="reindexOne({{ r.id }})">Reindex</button>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if pages > 1 %}
+    <div class="pagination">
+      {% for p in range(1, pages+1) %}
+        {% if p == page %}
+          <span class="page current">{{ p }}</span>
+        {% else %}
+          <a class="page" href="/admin/kb/?q={{ q }}&page={{ p }}">{{ p }}</a>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endif %}
+
+<script>
+async function reindexAll(){
+  const res = await fetch('/admin/kb/reindex_all', { method: 'POST' });
+  const j = await res.json();
+  alert(res.ok ? `Reindicizzati ${j.articles} articoli, ${j.chunks} chunks.` : JSON.stringify(j));
+}
+async function reindexOne(id){
+  const res = await fetch(`/admin/kb/${id}/reindex`, { method: 'POST' });
+  const j = await res.json();
+  alert(res.ok ? `Chunks creati: ${j.chunks}` : JSON.stringify(j));
+}
+</script>
+
+
+{% endblock %}

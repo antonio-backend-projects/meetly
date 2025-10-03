@@ -1,0 +1,2 @@
+ALTER TABLE kb_articles
+  ADD COLUMN tags VARCHAR(255) NULL AFTER title;

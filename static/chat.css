@@ -1,0 +1,44 @@
+body{font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;margin:0;padding:0;background-color:#f5f5f5}
+.chat-button{position:fixed;bottom:20px;right:20px;background-color:#4CAF50;color:#fff;border:none;border-radius:50px;padding:15px 25px;font-size:16px;cursor:pointer;box-shadow:0 4px 8px rgba(0,0,0,0.2);z-index:1000;transition:background-color .3s}
+.chat-button:hover{background-color:#45a049}
+.chat-modal{display:none;position:fixed;bottom:90px;right:20px;width:350px;height:500px;background-color:#fff;border-radius:10px;box-shadow:0 4px 20px rgba(0,0,0,0.2);z-index:1001;flex-direction:column;overflow:hidden}
+.chat-modal.open{display:flex}
+.chat-header{background-color:#4CAF50;color:#fff;padding:15px;display:flex;justify-content:space-between;align-items:center;font-weight:bold}
+.close-button{cursor:pointer;font-size:24px;font-weight:normal}
+.close-button:hover{color:#f0f0f0}
+.chat-messages{flex:1;padding:15px;overflow-y:auto;display:flex;flex-direction:column}
+.message{max-width:80%;padding:10px 15px;margin-bottom:10px;border-radius:18px;word-wrap:break-word}
+.user-message{align-self:flex-end;background-color:#4CAF50;color:#fff;border-bottom-right-radius:5px}
+.bot-message{align-self:flex-start;background-color:#e0e0e0;color:#333;border-bottom-left-radius:5px}
+.chat-input-container{display:flex;padding:10px;border-top:1px solid #e0e0e0;background-color:#fff}
+#user-input{flex:1;padding:10px;border:1px solid #ddd;border-radius:20px;outline:none}
+#send-button{margin-left:10px;padding:10px 15px;background-color:#4CAF50;color:#fff;border:none;border-radius:20px;cursor:pointer;transition:background-color .3s}
+#send-button:hover{background-color:#45a049}
+.appointment-link{color:#4CAF50;text-decoration:underline;cursor:pointer}
+.appointment-link:hover{color:#45a049}
+
+/* Typing indicator (tre puntini) */
+.typing-indicator{
+  display:flex;
+  align-items:center;
+  gap:4px;
+  padding:6px 12px;
+  border-radius:16px;
+  background:#f0f0f0;
+  width:fit-content;
+  margin:5px 0;
+  align-self:flex-start; /* allineato come messaggi del bot */
+}
+.typing-indicator .dot{
+  width:6px;
+  height:6px;
+  background:#555;
+  border-radius:50%;
+  animation:blink 1.2s infinite;
+}
+.typing-indicator .dot:nth-child(2){animation-delay:.2s}
+.typing-indicator .dot:nth-child(3){animation-delay:.4s}
+@keyframes blink{
+  0%,80%,100%{opacity:.2}
+  40%{opacity:1}
+}

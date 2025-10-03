@@ -1,35 +1,38 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="it">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Chatbot Assistente Virtuale</title>
-    <link rel="stylesheet" href="/static/style.css">
+  <meta charset="utf-8">
+  <title>Chatbot</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- CSS -->
+  <link rel="stylesheet" href="/static/chat.css" />
+
+  <!-- Meta accessibilità -->
+  <meta name="color-scheme" content="light" />
 </head>
 <body>
-    <!-- Pulsante flottante per aprire la chat -->
-    <div id="chat-button" class="chat-button">
-        💬 Chatta con noi
+  <button id="chat-button" class="chat-button" aria-haspopup="dialog" aria-controls="chat-modal">
+    Chat
+  </button>
+
+  <div id="chat-modal" class="chat-modal" role="dialog" aria-modal="true" aria-labelledby="chat-title">
+    <div class="chat-header">
+      <span id="chat-title">Assistenza &amp; Prenotazioni</span>
+      <button id="close-chat" class="close-button" aria-label="Chiudi la chat" type="button">&times;</button>
     </div>
 
-    <!-- Finestra modale della chat -->
-    <div id="chat-modal" class="chat-modal">
-        <div class="chat-header">
-            <span>Assistente Virtuale</span>
-            <span id="close-chat" class="close-button">&times;</span>
-        </div>
-        <div id="chat-messages" class="chat-messages">
-            <!-- I messaggi verranno aggiunti qui dinamicamente -->
-            <div class="message bot-message">
-                Ciao! Sono il tuo assistente virtuale. Come posso aiutarti oggi?
-            </div>
-        </div>
-        <div class="chat-input-container">
-            <input type="text" id="user-input" placeholder="Scrivi il tuo messaggio..." />
-            <button id="send-button">Invia</button>
-        </div>
-    </div>
+    <!-- aria-live per annunciare nuovi messaggi agli screen reader -->
+    <div id="chat-messages" class="chat-messages" aria-live="polite" aria-relevant="additions"></div>
 
-    <script src="/static/chat.js"></script>
+    <div class="chat-input-container">
+      <input id="user-input" type="text" placeholder="Scrivi un messaggio..." autocomplete="off" />
+      <button id="send-button" type="button">Invia</button>
+    </div>
+  </div>
+
+  <!-- JS: defer per assicurare che il DOM sia pronto -->
+  <script src="/static/chat.js" defer></script>
+  <noscript>Attiva JavaScript per usare la chat.</noscript>
 </body>
 </html>

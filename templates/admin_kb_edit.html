@@ -1,0 +1,56 @@
+{% extends "base_admin.html" %}
+{% block title %}{% if mode == 'create' %}Nuovo Articolo{% else %}Modifica Articolo #{{ article.id }}{% endif %}{% endblock %}
+{% block content %}
+
+<h2>{% if mode == 'create' %}Nuovo Articolo{% else %}Modifica Articolo #{{ article.id }}{% endif %}</h2>
+
+<form method="post" action="{% if mode == 'create' %}/admin/kb/create{% else %}/admin/kb/{{ article.id }}/update{% endif %}">
+  <div class="form-group">
+    <label for="title">Titolo</label>
+    <input id="title" type="text" name="title" required value="{{ article.title }}">
+  </div>
+
+  <div class="form-group">
+    <label for="tags">Tag (separati da virgola)</label>
+    <input id="tags" type="text" name="tags" value="{{ article.tags or '' }}" placeholder="es. ai, ar/vr, churn, langchain">
+  </div>
+
+  <div class="form-group">
+    <label for="content">Contenuto (markdown/testo)</label>
+    <textarea id="content" name="content" rows="16" required>{{ article.content }}</textarea>
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" class="btn primary">Salva</button>
+    <a class="btn" href="/admin/kb/">Annulla</a>
+    {% if mode == 'edit' %}
+    <form method="post" action="/admin/kb/{{ article.id }}/delete" style="display:inline" onsubmit="return confirm('Eliminare questo articolo?');">
+      <button class="btn danger" type="submit">Elimina</button>
+    </form>
+    {% endif %}
+  </div>
+</form>
+
+<form method="post" action="{% if mode == 'create' %}/admin/kb/create{% else %}/admin/kb/{{ article.id }}/update{% endif %}">
+  <div class="form-group">
+    <label for="title">Titolo</label>
+    <input id="title" type="text" name="title" required value="{{ article.title }}">
+  </div>
+
+  <div class="form-group">
+    <label for="content">Contenuto (markdown/testo)</label>
+    <textarea id="content" name="content" rows="16" required>{{ article.content }}</textarea>
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" class="btn primary">Salva</button>
+    <a class="btn" href="/admin/kb/">Annulla</a>
+    {% if mode == 'edit' %}
+    <form method="post" action="/admin/kb/{{ article.id }}/delete" style="display:inline" onsubmit="return confirm('Eliminare questo articolo?');">
+      <button class="btn danger" type="submit">Elimina</button>
+    </form>
+    {% endif %}
+  </div>
+</form>
+
+{% endblock %}
